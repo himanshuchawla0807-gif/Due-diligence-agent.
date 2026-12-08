@@ -126,12 +126,14 @@ class JobManager:
         return len(ids)
 
     async def wait(self, job_id):
-        if job_id in self.tasks:
-            await asyncio.gather(asyncio.shield(self.tasks[job_id]), return_exceptions=True)
-        result = self.get(job_id)
-        if not result or result["status"] in {"error", "cancelled", "queued", "running"}:
-            raise ValueError((result or {}).get("error") or "Analysis cancelled")
-        return result["result"]
+        while True:
+            result = self.get(job_id)
+            if not result or result["status"] in {"error", "cancelled"}:
+                raise ValueError((result or {}).get("error") or "Analysis cancelled")
+            if result["status"] not in {"queued", "running"}:
+                return result["result"]
+            self.recover()
+            await asyncio.sleep(0.1)
 
     async def close(self):
         tasks = list(self.tasks.values())
