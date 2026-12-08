@@ -33,8 +33,8 @@
     "@tailwindcss/typography": "0.5.20",
     "@types/react": "18.3.31",
     "@types/react-dom": "18.3.7",
-    "@typescript-eslint/eslint-plugin": "8.71.0",
-    "@typescript-eslint/parser": "8.71.1",
+    "@typescript-eslint/eslint-plugin": "8.75.0",
+    "@typescript-eslint/parser": "8.75.0",
     "@vitejs/plugin-react": "6.1.2",
     "baseline-browser-mapping": "2.11.28",
     "eslint": "10.12.0",
@@ -52,6 +52,6 @@
   "packageManager": "npm@11.19.0",
   "overrides": {
     "postcss-selector-parser": "7.1.6",
-    "minimatch": "11.0.5"
+    "minimatch": "11.0.11"
   }
 }
