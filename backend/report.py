@@ -8,6 +8,7 @@ module is the stable response contract.
 
 from __future__ import annotations
 
+import math
 import re
 from collections import Counter, defaultdict
 from typing import Any, Dict, List
@@ -83,12 +84,15 @@ def format_due_diligence_report(
     ]
 
     if metrics:
-        lines.extend(["| Metric | Value | Source |", "| --- | ---: | --- |"])
+        lines.extend(["| Metric | Value | Unit | Period | Source |", "| --- | ---: | --- | --- | --- |"])
         for metric in metrics[:12]:
             lines.append(
-                f"| {_table_text(metric['metric'])} | {_table_text(metric['value'])} | {_doc_citation(metric['file_name'], documents)} |"
+                f"| {_table_text(metric['metric'])} | {_table_text(str(metric['value']))} | "
+                f"{_table_text(metric['unit'])} | {_table_text(metric['period'])} | {_doc_citation(metric['file_name'], documents)} |"
             )
-        lines.extend(["", "*Bar chart of financial and operating metrics*", ""])
+        lines.append("")
+        if len({metric["unit"] for metric in metrics[:12]}) == 1:
+            lines.extend(["*Bar chart of financial and operating metrics*", ""])
     else:
         lines.extend(
             [
@@ -270,11 +274,30 @@ def _recommendation(findings: List[Dict[str, Any]]) -> str:
     return "UNDETERMINED: complete evidence coverage and analyst review"
 
 
-def _extract_metrics(findings: List[Dict[str, Any]], documents: List[Dict[str, Any]]) -> List[Dict[str, str]]:
-    # Prose regex cannot establish period, currency, entity, or actual/forecast status.
+def _extract_metrics(findings: List[Dict[str, Any]], documents: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     # Only explicitly validated structured metrics may become report numbers.
-    return [metric for document in documents for metric in document.get("validated_metrics", [])
-            if all(metric.get(key) for key in ("metric", "value", "file_name", "period", "unit"))]
+    metrics = []
+    for document in documents:
+        entries = document.get("validated_metrics")
+        if not isinstance(entries, list):
+            continue
+        for metric in entries:
+            if not isinstance(metric, dict) or not all(
+                isinstance(metric.get(key), str) and metric[key].strip()
+                for key in ("metric", "unit", "file_name")
+            ):
+                continue
+            period = metric.get("period")
+            if type(period) not in (str, int) or not str(period).strip():
+                continue
+            value = metric.get("value")
+            if type(value) not in (str, int, float) or not str(value).strip():
+                continue
+            if isinstance(value, float) and not math.isfinite(value):
+                continue
+            metrics.append(metric)
+    return metrics
+
 
 def _infer_company_name(findings: List[Dict[str, Any]], documents: List[Dict[str, Any]]) -> str:
     haystack = " ".join(
