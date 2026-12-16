@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm';
 
 import type { Citation } from '../../types';
 import { CitationPopover } from './CitationPopover';
+import { precedingChartRows } from './chartRows';
 import { ChartRenderer } from './ChartRenderer';
 import { FileText, Copy, Share2, ThumbsUp, ThumbsDown, Check } from 'lucide-react';
 
@@ -107,11 +108,6 @@ export function CitationAwareResponse({ content, citations, onCitationClick, onD
     const placeholderRegex = /(?:\*|\[|\()\s*(Pie|Bar|Line)\s+chart\s+(?:of\s+)?(.*?)(?:\*|\]|\))/gi;
     const placeholders = [...processed.matchAll(placeholderRegex)];
 
-    // More tolerant table regex - handles optional outer pipes and various separator formats
-    // Matches standard markdown tables with or without outer pipes
-    const tableRegex = /(?:^|\n)((?:\|?.+\|?[\r\n]+)+\|?[-:|\s]+\|?[\r\n]+(?:\|?.+\|?[\r\n]*)+)/g;
-    const tables = [...processed.matchAll(tableRegex)];
-
     if (placeholders.length > 0) {
       const replacements: { index: number, length: number, replacement: string }[] = [];
 
@@ -125,63 +121,16 @@ export function CitationAwareResponse({ content, citations, onCitationClick, onD
         chartTitle = chartTitle.replace(/^of\s+/i, '').replace(/[:*\])]+$/, '').trim();
         if (!chartTitle) chartTitle = `${chartType} Chart`;
 
-        // Find nearest preceding table
-        let nearestTableMatch = null;
-        let minDistance = Infinity;
-
-        for (const tableMatch of tables) {
-          const tableIndex = tableMatch.index!;
-          // Table must start before the placeholder
-          if (tableIndex < placeholderIndex) {
-            const distance = placeholderIndex - tableIndex;
-            if (distance < minDistance) {
-              minDistance = distance;
-              nearestTableMatch = tableMatch;
-            }
-          }
-        }
-
-        if (nearestTableMatch) {
-          // Extract data from table
-          const tableContent = nearestTableMatch[0];
-          const rows = tableContent.trim().split('\n').filter(row => row.trim().includes('|') && !row.includes('---')); // Filter out non-row lines
-
-          const data = rows.slice(1).map((row) => { // Skip header
-            // Handle rows with or without outer pipes
-            const cols = row.split('|').map(c => c.trim()).filter(c => c !== '');
-            if (cols.length >= 2) {
-              const name = cols[0].replace(/\*\*/g, '').trim(); // Clean name
-              const valueStrRaw = cols[1];
-
-              // STRICT VALIDATION: Must contain at least one digit
-              if (!/\d/.test(valueStrRaw)) {
-                return null;
-              }
-
-              // Clean value string (remove $, %, commas, etc.)
-              const valueStr = valueStrRaw.replace(/[^0-9.-]/g, '');
-              const value = parseFloat(valueStr);
-
-              if (isNaN(value)) {
-                return null;
-              }
-
-              return { name, value, original: valueStrRaw };
-            }
-            return null;
-          }).filter(item => item !== null);
-
-          if (data.length > 0) {
-            newChartData.push(data);
-            // Encode title in the tag: [CHART:TYPE:INDEX:TITLE_BASE64] to avoid parsing issues
-            const safeTitle = chartTitle.replace(/[\[\]]/g, '');
-            // Use block code syntax with 'chart' language to ensure it breaks out of paragraphs/tables
-            replacements.push({
-              index: placeholderIndex,
-              length: placeholderStr.length,
-              replacement: `\n\n\`\`\`chart\n[CHART:${chartType.toLowerCase()}:${newChartData.length - 1}:${safeTitle}]\n\`\`\`\n\n`
-            });
-          }
+        const data = precedingChartRows(processed, placeholderIndex);
+        if (data.length > 0) {
+          newChartData.push(data);
+          const safeTitle = chartTitle.replace(/\[|\]/g, '');
+          // Use block code syntax with 'chart' language to ensure it breaks out of paragraphs/tables
+          replacements.push({
+            index: placeholderIndex,
+            length: placeholderStr.length,
+            replacement: `\n\n\`\`\`chart\n[CHART:${chartType.toLowerCase()}:${newChartData.length - 1}:${safeTitle}]\n\`\`\`\n\n`
+          });
         }
       });
 

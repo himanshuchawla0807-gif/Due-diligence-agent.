@@ -40,7 +40,7 @@ The `.gitignore` line for `*firebase-adminsdk*.json` is an expected false positi
 - Uploading a small folder produces a cited report.
 - The report is Markdown, not plain chat text.
 - Tables show as tables.
-- Chart placeholders render when the table has numeric values.
+- Each chart plots numeric values from the second column of the table immediately above it. Financial metrics with different units stay in the table without a shared chart.
 - Citation badges open source snippets.
 
 ## Not Ready Yet

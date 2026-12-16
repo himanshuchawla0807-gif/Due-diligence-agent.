@@ -62,7 +62,7 @@ The report is meant to be inspectable:
 - citation badges open source snippets,
 - referenced documents appear below the answer,
 - tables are rendered as tables,
-- chart placeholders become charts when the table has numeric values.
+- charts plot numeric values from the second column of the table directly above them. Financial metrics with different units appear together in a table without a shared chart.
 
 If the report feels too thin, the usual reason is retrieval coverage or model output quality. Try a stronger model, upload more complete source files, or ask a narrower follow-up like:
 
