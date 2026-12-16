@@ -14,6 +14,7 @@ This repo is the open-source version of the Oriplex Due Diligence Agent. It remo
 - Retrieve evidence across financial, legal, commercial, technical, people, operations, and data-integrity workstreams.
 - Ask the selected provider for file-grounded findings.
 - Render an IC-style Markdown report with tables, chart placeholders, evidence, actions, and clickable citations.
+- Keep the last available report when a retry returns no findings because evidence is incomplete.
 
 The broad prompt this project is tuned for is simple:
 
@@ -160,6 +161,8 @@ npm run dev:backend:reload
 - `POST /api/rag/index-local-directory`
 - `GET /api/rag/status/{session_id}`
 - `POST /api/rag/query`
+
+Analysis requests return HTTP 409 after cancellation and HTTP 502 when the worker records a failure.
 
 Example local directory indexing:
 

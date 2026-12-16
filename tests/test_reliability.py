@@ -316,3 +316,84 @@ async def test_cancel_from_cold_worker_invalidates_remote_result(tmp_path):
         app.dependency_overrides.clear()
         release.set()
         await owner.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", ["partial", "incomplete"])
+async def test_empty_rerun_preserves_restorable_findings(tmp_path, monkeypatch, status):
+    from backend import api
+    from backend.storage import SessionStore
+
+    settings = settings_for(tmp_path)
+    store = SessionStore(settings)
+    earlier = [{"finding": "Verify recurring revenue", "category": "Financial"}]
+    results = iter([
+        {"findings": earlier, "status": "completed"},
+        {"findings": [], "status": status, "errors": ["Evidence could not be read"]},
+        {"findings": [], "status": "completed"},
+    ])
+
+    async def execute(*args):
+        return next(results)
+
+    monkeypatch.setattr(api, "_execute_analysis", execute)
+    manager = api.get_job_manager(settings, store, None)
+    try:
+        first = manager.submit("case", {"focus": "Revenue"})
+        await manager.wait(first)
+        second = manager.submit("case", {"focus": "Recheck"})
+        assert (await manager.wait(second))["status"] == status
+        restored = await api.get_session("local", "case", SessionStore(settings))
+        assert restored["findings"] == earlier
+        assert "Verify recurring revenue" in restored["report"]
+        third = manager.submit("case", {"focus": "Successful run without findings"})
+        assert (await manager.wait(third))["status"] == "completed"
+        assert (await api.get_session("local", "case", SessionStore(settings)))["findings"] == []
+    finally:
+        await manager.close()
+        api.job_managers.pop(str(store.database.path.resolve()), None)
+
+
+def test_job_failure_returns_analysis_error_instead_of_invalid_request(tmp_path, monkeypatch):
+    from backend import api
+
+    settings = settings_for(tmp_path)
+
+    async def execute(*args):
+        raise ProviderError("Provider returned no parseable response")
+
+    monkeypatch.setattr(api, "_execute_analysis", execute)
+    try:
+        app.dependency_overrides[get_settings] = lambda: settings
+        app.dependency_overrides[get_principal] = lambda: Principal("local")
+        with TestClient(app) as client:
+            response = client.post("/api/chat", json={"content": "Review revenue", "session_id": "case"})
+        assert response.status_code == 502
+        assert response.json() == {"detail": "The analysis could not be completed."}
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_cancelled_job_returns_conflict(tmp_path, monkeypatch):
+    from backend import api
+    from backend.jobs import JobCancelled
+
+    settings = settings_for(tmp_path)
+
+    class CancelledManager:
+        def submit(self, session_id, payload):
+            return "cancelled"
+
+        async def wait(self, job_id):
+            raise JobCancelled("Analysis cancelled")
+
+    monkeypatch.setattr(api, "get_job_manager", lambda *_: CancelledManager())
+    try:
+        app.dependency_overrides[get_settings] = lambda: settings
+        app.dependency_overrides[get_principal] = lambda: Principal("local")
+        with TestClient(app) as client:
+            response = client.post("/api/chat", json={"content": "Review revenue", "session_id": "case"})
+        assert response.status_code == 409
+        assert response.json() == {"detail": "Analysis cancelled"}
+    finally:
+        app.dependency_overrides.clear()
