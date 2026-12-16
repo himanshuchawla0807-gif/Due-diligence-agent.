@@ -52,7 +52,9 @@ Each domain pass runs its own retrieval queries, receives a smaller domain-speci
 
 ## Report Contract
 
-The response formatter emits Markdown tables followed immediately by chart placeholders such as `*Bar chart of risk findings by severity*`. The frontend parses the nearest preceding table and renders the chart when the second table column is numeric.
+The response formatter places chart placeholders such as `*Bar chart of risk findings by severity*` directly below Markdown tables. Each chart reads only the table immediately above it. The first column supplies labels. The second must contain a single numeric value per plotted row. The parser ignores citation markers and skips empty cells, ranges and prose.
+
+The financial table shows each validated metric's value, unit, reporting period and source. It preserves zero values. The formatter adds a chart placeholder only when all displayed metrics share a unit.
 
 Reports also include citation anchors such as `<c>finding-1</c>`. The backend returns a matching `citations` array, and the frontend turns those anchors into clickable badges. This is why the final report is rendered by `backend/report.py` instead of asking each LLM to invent its own report layout.
 
