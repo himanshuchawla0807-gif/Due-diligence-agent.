@@ -21,7 +21,7 @@ from .rag import LocalRagIndex
 from .report import format_due_diligence_report
 from .storage import SessionStore
 from .auth import Principal, get_principal
-from .jobs import JobManager
+from .jobs import JobCancelled, JobFailed, JobManager
 
 router = APIRouter()
 stores: Dict[str, SessionStore] = {}
@@ -182,7 +182,10 @@ def get_job_manager(settings, store, rag):
             return await _execute_analysis(session_id, payload["focus"], get_provider(settings), store, rag, settings)
 
         def persist_result(connection, session_id, result):
-            store.update_findings(session_id, result["findings"], connection=connection)
+            findings = result["findings"]
+            # An interrupted evidence run should not erase the last available report.
+            if findings or result.get("status") == "completed":
+                store.update_findings(session_id, findings, connection=connection)
 
         job_managers[key] = JobManager(store.database, runner, settings.analysis_concurrency, on_result=persist_result)
     return job_managers[key]
@@ -192,7 +195,12 @@ async def run_analysis(session_id, focus, provider, store, rag, settings):
     # Keep the existing synchronous-response frontend contract while durably recording work.
     manager = get_job_manager(settings, store, rag)
     job_id = manager.submit(session_id, {"focus": focus})
-    result = await manager.wait(job_id)
+    try:
+        result = await manager.wait(job_id)
+    except JobCancelled as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except JobFailed as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     return {**result, "job_id": job_id}
 
 

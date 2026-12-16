@@ -8,6 +8,14 @@ from .persistence import validate_id
 
 LEASE_SECONDS = 600
 
+class JobCancelled(ValueError):
+    """A known job was cancelled before it returned a result."""
+
+
+class JobFailed(RuntimeError):
+    """A worker recorded an analysis failure."""
+
+
 class JobManager:
     def __init__(self, database, runner, concurrency=3, *, on_result=None):
         self.database, self.runner = database, runner
@@ -128,8 +136,12 @@ class JobManager:
     async def wait(self, job_id):
         while True:
             result = self.get(job_id)
-            if not result or result["status"] in {"error", "cancelled"}:
-                raise ValueError((result or {}).get("error") or "Analysis cancelled")
+            if not result:
+                raise ValueError("Unknown analysis job")
+            if result["status"] == "cancelled":
+                raise JobCancelled("Analysis cancelled")
+            if result["status"] == "error":
+                raise JobFailed("The analysis could not be completed.")
             if result["status"] not in {"queued", "running"}:
                 return result["result"]
             self.recover()
