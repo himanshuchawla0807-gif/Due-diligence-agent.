@@ -485,9 +485,14 @@ async def chat(
 
 
 @router.post("/cancel/{session_id}")
-async def cancel(session_id: str, store: SessionStore = Depends(get_store)) -> Dict[str, Any]:
-    manager = job_managers.get(str(store.database.path.resolve()))
-    count = manager.cancel_session(session_id) if manager else 0
+async def cancel(
+    session_id: str,
+    store: SessionStore = Depends(get_store),
+    settings: Settings = Depends(get_settings),
+    rag: LocalRagIndex = Depends(get_rag),
+) -> Dict[str, Any]:
+    # The job may belong to another worker, even before this process has handled a submission.
+    count = get_job_manager(settings, store, rag).cancel_session(session_id)
     return {"success": True, "session_id": session_id, "status": "cancel_requested", "jobs_affected": count}
 
 

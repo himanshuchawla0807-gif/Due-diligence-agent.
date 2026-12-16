@@ -274,3 +274,45 @@ async def test_expired_attempt_cannot_finish_reclaimed_job(tmp_path, old_fails):
     finally:
         await old.close()
         await new.close()
+
+
+@pytest.mark.asyncio
+async def test_cancel_from_cold_worker_invalidates_remote_result(tmp_path):
+    from backend.api import job_managers
+    from backend.storage import SessionStore
+
+    settings = settings_for(tmp_path)
+    store = SessionStore(settings)
+    started = asyncio.Event()
+    release = asyncio.Event()
+    persisted = []
+
+    async def run(session, payload):
+        started.set()
+        await release.wait()
+        return {"status": "completed"}
+
+    owner = JobManager(store.database, run, on_result=lambda *args: persisted.append(args))
+    key = str(store.database.path.resolve())
+    try:
+        job = owner.submit("case", {})
+        other = owner.submit("other", {})
+        await asyncio.wait_for(started.wait(), 1)
+        assert key not in job_managers
+        with TestClient(app) as client:
+            app.dependency_overrides[get_settings] = lambda: settings
+            app.dependency_overrides[get_principal] = lambda: Principal("local")
+            response = client.post("/api/cancel/case")
+            assert response.status_code == 200
+            assert response.json()["jobs_affected"] == 1
+            assert client.post("/api/cancel/case").json()["jobs_affected"] == 0
+        release.set()
+        await asyncio.gather(*list(owner.tasks.values()))
+        assert owner.get(job)["status"] == "cancelled"
+        assert owner.get(job)["result"] is None
+        assert owner.get(other)["status"] == "completed"
+        assert [args[1] for args in persisted] == ["other"]
+    finally:
+        app.dependency_overrides.clear()
+        release.set()
+        await owner.close()
