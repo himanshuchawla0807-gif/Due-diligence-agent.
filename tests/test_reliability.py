@@ -372,3 +372,28 @@ def test_job_failure_returns_analysis_error_instead_of_invalid_request(tmp_path,
         assert response.json() == {"detail": "The analysis could not be completed."}
     finally:
         app.dependency_overrides.clear()
+
+
+def test_cancelled_job_returns_conflict(tmp_path, monkeypatch):
+    from backend import api
+    from backend.jobs import JobCancelled
+
+    settings = settings_for(tmp_path)
+
+    class CancelledManager:
+        def submit(self, session_id, payload):
+            return "cancelled"
+
+        async def wait(self, job_id):
+            raise JobCancelled("Analysis cancelled")
+
+    monkeypatch.setattr(api, "get_job_manager", lambda *_: CancelledManager())
+    try:
+        app.dependency_overrides[get_settings] = lambda: settings
+        app.dependency_overrides[get_principal] = lambda: Principal("local")
+        with TestClient(app) as client:
+            response = client.post("/api/chat", json={"content": "Review revenue", "session_id": "case"})
+        assert response.status_code == 409
+        assert response.json() == {"detail": "Analysis cancelled"}
+    finally:
+        app.dependency_overrides.clear()

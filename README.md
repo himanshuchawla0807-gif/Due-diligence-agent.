@@ -162,6 +162,8 @@ npm run dev:backend:reload
 - `GET /api/rag/status/{session_id}`
 - `POST /api/rag/query`
 
+Analysis requests return HTTP 409 after cancellation and HTTP 502 when the worker records a failure.
+
 Example local directory indexing:
 
 ```powershell
