@@ -31,3 +31,28 @@ def test_different_units_are_tabulated_without_a_shared_chart_axis():
     assert "| Sales | 50 | USD | 2025 |" in report
     assert "| Growth | 12 | % | 2025 |" in report
     assert "*Bar chart of financial and operating metrics*" not in report
+
+
+def test_report_distinguishes_retrieved_documents_from_cited_sources():
+    report = format_due_diligence_report(
+        [{"finding": "Verify sales", "severity": "High", "category": "Financial"}],
+        [{"file_name": "unrelated.csv", "_citation_id": "retrieved-only"}],
+    )
+    assert "| Cited documents | 0 |" in report
+    assert "retrieved-only" not in report
+    assert "unrelated.csv" not in report
+
+    assert "| Source Document | 1 |" not in report
+    assert "*Bar chart of top cited source documents*" not in report
+
+
+def test_report_counts_named_sources_once_and_keeps_citations():
+    report = format_due_diligence_report(
+        [{"finding": "Verify sales", "source_file": "sales.csv"},
+         {"finding": "Verify margin", "source_file": "sales.csv"},
+         {"finding": "Confirm assumptions"}],
+        [{"file_name": "sales.csv", "_citation_id": "sales"}],
+    )
+    assert "| Cited documents | 1 | <c>sales</c> |" in report
+    assert "| sales.csv | 2 |" in report
+    assert "| Source Document | 1 |" not in report

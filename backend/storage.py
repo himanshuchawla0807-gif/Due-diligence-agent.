@@ -174,7 +174,7 @@ class SessionStore:
                     raise ValueError("Stored document is missing or outside the session directory")
                 with path.open("rb") as handle:
                     digest = hashlib.file_digest(handle, "sha256").hexdigest()
-                cache_key = f"v3:{path.suffix.lower()}:{digest}"
+                cache_key = f"v4:{path.suffix.lower()}:{digest}"
                 with self.database.connect() as connection:
                     cached = connection.execute("SELECT payload FROM extraction WHERE hash=?", (cache_key,)).fetchone()
                 if cached:

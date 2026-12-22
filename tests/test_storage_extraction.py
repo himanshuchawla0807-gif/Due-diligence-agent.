@@ -89,3 +89,45 @@ async def test_cached_extraction_keeps_the_format_in_its_identity(tmp_path):
     store = SessionStore(Settings(local_storage_dir=tmp_path, session_store=tmp_path / "sessions.json"))
     await store.save_uploads("case", [UploadFile(BytesIO(b"a,b"), filename=name) for name in ("memo.txt", "memo.csv")])
     assert [doc["text"] for doc in store.documents("case")] == ["a,b", "a | b"]
+
+
+def test_docx_extraction_keeps_tabs_and_line_breaks(tmp_path):
+    from backend.document_extractors import extract_text
+
+    path = tmp_path / "contract.docx"
+    with zipfile.ZipFile(path, "w") as package:
+        package.writestr(
+            "word/document.xml",
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            '<w:body>\n<w:p><w:r><w:t>Q1</w:t><w:tab/><w:t>USD 12</w:t>'
+            '<w:br/><w:t>Q2</w:t><w:tab/><w:t>USD 17</w:t>'
+            '<w:cr/><w:t>Provisional</w:t></w:r></w:p>\n</w:body></w:document>',
+        )
+
+    assert extract_text(path) == "Q1\tUSD 12\nQ2\tUSD 17\nProvisional"
+
+
+def test_empty_workbook_is_an_extraction_failure(tmp_path):
+    from openpyxl import Workbook
+    from backend.document_extractors import ExtractionError, extract_segments
+
+    path = tmp_path / "ledger.xlsx"
+    book = Workbook()
+    book.active.cell(2, 2).number_format = "0.00"
+    book.save(path)
+
+    with pytest.raises(ExtractionError, match="Document has no extractable text"):
+        extract_segments(path)
+
+
+def test_workbook_skips_empty_sheets_but_keeps_zero_and_column_positions(tmp_path):
+    from openpyxl import Workbook
+    from backend.document_extractors import extract_segments
+
+    path = tmp_path / "ledger.xlsx"
+    book = Workbook()
+    book.active.title = "Unused"
+    book.create_sheet("Actuals").append(["", 0, None, "USD"])
+    book.save(path)
+
+    assert extract_segments(path) == [{"text": " | 0 |  | USD", "sheet": "Actuals", "page": None}]
