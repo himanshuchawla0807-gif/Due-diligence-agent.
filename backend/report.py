@@ -55,7 +55,10 @@ def format_due_diligence_report(
     )
     severity_counts = Counter(_severity(item) for item in ordered_findings)
     category_counts = Counter(_category(item) for item in ordered_findings)
-    top_documents = _top_documents(ordered_findings, documents)
+    source_counts = Counter(
+        source for item in ordered_findings if (source := _source_file(item)) != "Source Document"
+    )
+    top_documents = [source for source, _ in source_counts.most_common()]
     recommendation = _recommendation(ordered_findings)
     metrics = _extract_metrics(ordered_findings, documents)
 
@@ -169,9 +172,10 @@ def format_due_diligence_report(
     lines.append("")
 
     lines.extend(["## Source Coverage", "", "| Source document | Citations |", "| --- | ---: |"])
-    for document, count in Counter(_source_file(finding) for finding in ordered_findings).most_common(12):
+    for document, count in source_counts.most_common(12):
         lines.append(f"| {_table_text(document)} | {count} |")
-    lines.extend(["", "*Bar chart of top cited source documents*", ""])
+    if source_counts:
+        lines.extend(["", "*Bar chart of top cited source documents*", ""])
 
     lines.extend(["## Immediate Diligence Actions", "", "| Priority | Action | Source basis |", "| --- | --- | --- |"])
     for index, finding in enumerate(ordered_findings[:12], start=1):
@@ -180,6 +184,8 @@ def format_due_diligence_report(
         )
 
     lines.extend(["", "## Referenced Documents", ""])
+    if not top_documents:
+        lines.append("No source document was identified in the findings.")
     for index, document in enumerate(top_documents[:12], start=1):
         lines.append(f"{index}. `{document}` {_doc_citation(document, documents)}")
 
@@ -232,13 +238,6 @@ def _group_by_domain(findings: List[Dict[str, Any]]) -> Dict[str, List[Dict[str,
     for finding in findings:
         grouped[_category(finding)].append(finding)
     return grouped
-
-
-def _top_documents(findings: List[Dict[str, Any]], documents: List[Dict[str, Any]]) -> List[str]:
-    counts = Counter(_source_file(finding) for finding in findings if _source_file(finding) != "Source Document")
-    if counts:
-        return [name for name, _ in counts.most_common()]
-    return [str(document.get("file_name") or "Source Document") for document in documents]
 
 
 def _filter_domains(findings: List[Dict[str, Any]], domains: List[str]) -> List[Dict[str, Any]]:
