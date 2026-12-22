@@ -29,8 +29,18 @@ def extract_segments(path: Path) -> list[dict]:
                 raise ExtractionError("DOCX expanded content exceeds extraction limit")
             root = ElementTree.fromstring(package.read(info))
         ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
-        parts = ["".join(p.itertext()) for p in root.findall(".//w:p", ns)]
-        return [{"text": "\n".join(parts), "page": None}]
+        word = "{" + ns["w"] + "}"
+        separators = {word + "tab": "\t", word + "br": "\n", word + "cr": "\n"}
+        parts = []
+        for paragraph in root.findall(".//w:p", ns):
+            parts.append("".join(
+                (node.text or "") if node.tag == word + "t" else separators.get(node.tag, "")
+                for node in paragraph.iter()
+            ))
+        text = "\n".join(parts)
+        if not text.strip():
+            raise ExtractionError("Document has no extractable text")
+        return [{"text": text, "page": None}]
     if suffix == ".xlsx":
         from openpyxl import load_workbook
         with zipfile.ZipFile(path) as package:
@@ -38,9 +48,20 @@ def extract_segments(path: Path) -> list[dict]:
                 raise ExtractionError("XLSX expanded content exceeds extraction limit")
         book = load_workbook(path, read_only=True, data_only=True)
         try:
-            return [{"text": "\n".join(" | ".join("" if value is None else str(value) for value in row) for row in sheet.iter_rows(values_only=True)), "sheet": sheet.title, "page": None} for sheet in book]
+            segments = []
+            for sheet in book:
+                rows = []
+                for row in sheet.iter_rows(values_only=True):
+                    cells = ["" if value is None else str(value) for value in row]
+                    if any(cell.strip() for cell in cells):
+                        rows.append(" | ".join(cells))
+                if rows:
+                    segments.append({"text": "\n".join(rows), "sheet": sheet.title, "page": None})
         finally:
             book.close()
+        if not segments:
+            raise ExtractionError("Document has no extractable text")
+        return segments
     if suffix == ".csv":
         with path.open(encoding="utf-8-sig", newline="") as handle:
             text = "\n".join(" | ".join(row) for row in csv.reader(handle))

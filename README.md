@@ -205,7 +205,7 @@ This is still an early open-source cut.
 - The local RAG is good enough for small and medium data rooms, but it is not a hosted enterprise search system.
 - The mock provider is for testing flow, not for real diligence quality.
 - Real model quality depends heavily on the provider and model you choose.
-- OCR for scanned PDFs is not the focus yet.
+- Run OCR on scanned PDFs before analysis. DOCX extraction preserves tabs and line breaks in text. XLSX extraction uses saved cell values, skips empty sheets, and reports workbooks with no readable values as extraction failures.
 - The frontend bundle is large because PDF viewing and chart rendering are currently shipped together.
 
 ## Documentation
